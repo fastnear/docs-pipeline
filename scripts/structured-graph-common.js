@@ -57,13 +57,13 @@ const RPC_FAMILY_DEFINITIONS = {
 
 const API_FAMILY_DEFINITIONS = {
   fastnear: {
-    description: "Indexed FastNear REST endpoints for account views, public-key lookups, and system status.",
+    description: "Indexed FastNEAR REST endpoints for account views, public-key lookups, and system status.",
     docsPath: "/api",
     hostedPathPrefix: "/apis/fastnear",
     id: "api-fastnear",
     key: "fastnear",
     kind: "api",
-    name: "FastNear API",
+    name: "FastNEAR API",
   },
   "kv-fastdata": {
     description: "REST endpoints for indexed key-value history and latest-state lookups across NEAR contracts.",
