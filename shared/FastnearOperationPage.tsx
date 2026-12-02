@@ -2304,7 +2304,7 @@ export function FastnearOperationPage({
 
             <div className="fastnear-interaction__auth">
               <div className="fastnear-interaction__auth-heading">
-                <span className="fastnear-interaction__label">FastNear API key</span>
+                <span className="fastnear-interaction__label">FastNEAR API key</span>
                 <span
                   className={`fastnear-interaction__auth-status ${
                     isUrlApiKeyOverride
@@ -2322,7 +2322,7 @@ export function FastnearOperationPage({
                 className="fastnear-interaction__input fastnear-interaction__input--code"
                 value={apiKeyInputValue}
                 onChange={(event) => setApiKeyDraft(event.target.value)}
-                placeholder="Paste FastNear API key"
+                placeholder="Paste FastNEAR API key"
                 autoComplete="off"
                 spellCheck={false}
                 readOnly={isUrlApiKeyOverride}

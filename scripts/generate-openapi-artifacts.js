@@ -299,7 +299,7 @@ function buildOpenApiArtifacts(models) {
   }
 
   const index = {
-    description: "OpenAPI documents for every FastNear API family and operation published on docs.fastnear.com.",
+    description: "OpenAPI documents for every FastNEAR API family and operation published on docs.fastnear.com.",
     site: "https://docs.fastnear.com",
     specs,
   };
