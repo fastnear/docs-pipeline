@@ -132,21 +132,29 @@ function flattenSchema(spec, schema, depth = 0, maxDepth = 2) {
       if (schema.required) result.required = [...schema.required];
       return result;
     }
-    // Nullable pattern: anyOf with a null enum
-    if (variants.length === 2) {
-      const nonNull = variants.find(v => !v.nullable && !(v.enum && v.enum[0] === null));
-      if (nonNull) {
-        const flat = flattenSchema(spec, nonNull, depth, maxDepth);
-        if (flat) {
-          // OpenAPI 3.1: express nullability without the deprecated nullable keyword
-          if (flat.oneOf) {
-            // Add null variant to oneOf
-            flat.oneOf.push({ type: 'null' });
-          } else {
-            flat.type = flat.type ? [flat.type, 'null'] : ['object', 'null'];
-          }
-          return flat;
+    // Nullable pattern: anyOf with a null enum. Only when one of the two
+    // variants really is null. This branch used to take every two-variant
+    // union, so two real types (nearcore 2.15's TransactionEnvelopeView
+    // signed | external_call and StateInitView deterministic | universal,
+    // and RpcCongestionLevelRequest block+shard | chunk) came out as "first
+    // variant or null"; those are handled after the string-enum check below.
+    const isNullVariant = (v) => Boolean(v && (v.nullable || (v.enum && v.enum[0] === null)));
+    if (variants.length === 2 && variants.filter(isNullVariant).length === 1) {
+      const nonNull = variants.find(v => !isNullVariant(v));
+      const flat = flattenSchema(spec, nonNull, depth, maxDepth);
+      if (flat) {
+        // OpenAPI 3.1: express nullability without the deprecated nullable keyword
+        if (flat.oneOf) {
+          // Add null variant to oneOf
+          flat.oneOf.push({ type: 'null' });
+        } else if (Array.isArray(flat.type)) {
+          if (!flat.type.includes('null')) flat.type.push('null');
+        } else {
+          flat.type = flat.type ? [flat.type, 'null'] : ['object', 'null'];
         }
+        // An Option<T> field's doc comment sits beside the anyOf, not on T.
+        if (schema.description && !flat.description) flat.description = schema.description;
+        return flat;
       }
     }
     // All-string-enum pattern: oneOf where every variant is a string enum (like TxExecutionStatus)
@@ -156,6 +164,14 @@ function flattenSchema(spec, schema, depth = 0, maxDepth = 2) {
       const desc = variants.find(v => v.description)?.description;
       if (desc) result.description = 'Desired level of execution status guarantee';
       return result;
+    }
+    // Two real variants: keep documenting the first one, as the generator
+    // always has (congestion_level's params form is built from it), but
+    // without claiming it can be null. Give a type a LEAF_TYPE_MAP entry when
+    // the first variant alone would mislead (see StateInitView).
+    if (variants.length === 2 && !variants.some(isNullVariant)) {
+      const flat = flattenSchema(spec, variants[0], depth, maxDepth);
+      if (flat) return flat;
     }
     // Simple: just describe it
     return { type: 'object', description: 'One of multiple possible types' };
@@ -892,6 +908,17 @@ function buildJsonRpcResponseSchema(responseResult, existingYaml) {
  * Nearcore provides the structure; existing provides descriptions & extras.
  */
 function buildMergedResult(nearcoreResult, existingResult) {
+  // A scalar result (a hash, a number) has no structure to hand-curate, so
+  // nearcore's type wins and only a missing description is filled in. Without
+  // this, broadcast_tx_async kept `type: string` after nearcore 2.15 made its
+  // result nullable (null for an external contract call).
+  const nearcoreTypes = [].concat(nearcoreResult?.type || []);
+  if (nearcoreTypes.length > 0 && !nearcoreTypes.includes('object') && !nearcoreTypes.includes('array')) {
+    const merged = clone(nearcoreResult);
+    if (existingResult?.description && !merged.description) merged.description = existingResult.description;
+    return merged;
+  }
+
   if (!nearcoreResult || !nearcoreResult.properties) {
     // No structured nearcore result — use existing or generic
     if (existingResult && existingResult.properties) return existingResult;
@@ -1073,12 +1100,16 @@ function yamlArray(arr, indent) {
     if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
       const entries = Object.entries(item);
       if (entries.length > 0) {
+        // A nested object or block array renders as '\n…': no space before it.
+        const entryLine = (lead, k, v) => {
+          const rendered = yamlValue(v, indent + 2);
+          return `${lead}${k}:${rendered.startsWith('\n') ? '' : ' '}${rendered}`;
+        };
         const [firstKey, firstVal] = entries[0];
-        const firstLine = `${prefix}- ${firstKey}: ${yamlValue(firstVal, indent + 2)}`;
-        lines.push(firstLine);
+        lines.push(entryLine(`${prefix}- `, firstKey, firstVal));
         for (let i = 1; i < entries.length; i++) {
           const [k, v] = entries[i];
-          lines.push(`${prefix}  ${k}: ${yamlValue(v, indent + 2)}`);
+          lines.push(entryLine(`${prefix}  `, k, v));
         }
         continue;
       }

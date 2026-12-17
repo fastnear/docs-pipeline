@@ -40,6 +40,54 @@ const LEAF_TYPE_MAP = {
   SignedTransaction: { type: 'string', description: 'Base64-encoded signed transaction' },
   NearGas: { type: 'string', description: 'Gas amount' },
   ShardUId: { type: 'string', description: 'Shard unique identifier' },
+  // nearcore 2.15: `call_function`'s optional `state_init`. A two-variant
+  // union the generator would otherwise document as its first variant only
+  // (deterministic, marked required), hiding `universal`. No description on
+  // purpose: the referencing property's own text fills it in.
+  StateInitView: {
+    oneOf: [
+      {
+        type: 'object',
+        required: ['deterministic'],
+        properties: {
+          deterministic: {
+            type: 'object',
+            required: ['code', 'data'],
+            properties: {
+              code: {
+                type: 'object',
+                description: 'Global contract code, by `{ "hash": "<base58 code hash>" }` or `{ "account_id": "<account>" }`.',
+              },
+              data: {
+                type: 'object',
+                additionalProperties: { type: 'string' },
+                description: 'Initial storage entries: base64 key to base64 value.',
+              },
+            },
+          },
+        },
+      },
+      {
+        type: 'object',
+        required: ['universal'],
+        properties: {
+          universal: {
+            type: 'string',
+            description: 'Base64 of the borsh-serialized universal state init.',
+          },
+        },
+      },
+    ],
+  },
+};
+
+// nearcore 2.15 lets the three send methods carry an external contract call
+// (ECC) instead of a signed transaction: exactly one of the two is expected.
+// nearcore documents that on the properties, but the SignedTransaction leaf
+// description above would win for `signed_tx_base64`, so state it per op.
+const SEND_TX_REQUEST_FIELD_DESCRIPTIONS = {
+  signed_tx_base64: 'Base64-encoded signed transaction. Send exactly one of this and `external_call_base64`.',
+  external_call_base64: 'Base64-encoded external contract call (ECC), sent instead of `signed_tx_base64`.',
 };
 
 // Portal-curated descriptions for parameter fields whose nearcore schemars
@@ -521,7 +569,8 @@ const OPERATIONS = [
     category: 'transaction',
     operationId: 'broadcast_tx_async',
     summary: 'Send transaction asynchronously',
-    description: "Broadcast a base64-encoded `SignedTransaction`; returns the transaction hash without awaiting inclusion or execution. Example payloads are placeholders and cannot be replayed.",
+    description: "Broadcast a base64-encoded `SignedTransaction`; returns the transaction hash (`null` for an external contract call) without awaiting inclusion or execution. Example payloads are placeholders and cannot be replayed.",
+    fieldDescriptions: { request: SEND_TX_REQUEST_FIELD_DESCRIPTIONS },
   },
   {
     type: 'simple',
@@ -531,6 +580,7 @@ const OPERATIONS = [
     operationId: 'broadcast_tx_commit',
     summary: 'Send transaction and wait',
     description: "Broadcast a base64-encoded `SignedTransaction`; blocks until execution completes or a 10-second timeout elapses. Deprecated — use `send_tx`. Example payloads are placeholders and cannot be replayed.",
+    fieldDescriptions: { request: SEND_TX_REQUEST_FIELD_DESCRIPTIONS },
   },
   {
     type: 'simple',
@@ -590,6 +640,7 @@ const OPERATIONS = [
     operationId: 'send_tx',
     summary: 'Send transaction',
     description: "Broadcast a base64-encoded `SignedTransaction`; blocks until the execution outcome specified by `wait_until`. Example payloads are placeholders and cannot be replayed.",
+    fieldDescriptions: { request: SEND_TX_REQUEST_FIELD_DESCRIPTIONS },
   },
 
   // === Validator operations ===

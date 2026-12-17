@@ -118,6 +118,11 @@ npm run generate-rpc
 node scripts/generate-from-nearcore.js /path/to/openapi.json
 ```
 
+Review the leaf diff by hand afterwards:
+
+- Response fields nearcore removed survive the merge (`buildMergedResult` keeps existing fields as hand-written extras); delete them from the leaf YAML. Scalar results are the exception: nearcore's type wins there.
+- `flattenSchema` marks a two-variant union nullable only when one variant is really null. A union of two real types is documented as its first variant; when that alone would mislead (nearcore 2.15's `StateInitView`), give the type a `LEAF_TYPE_MAP` entry.
+
 ## Key Files Reference
 
 | File | Purpose |
